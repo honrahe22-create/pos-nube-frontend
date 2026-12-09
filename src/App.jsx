@@ -13542,7 +13542,10 @@ Disponible: ${formatearMoneda(
         data?.code === "REQUIERE_CONFIRMACION_DESCUADRE"
       ) {
         const lineas = [
-          "⚠️ CIERRE GUARDADO CON NOVEDAD",
+          "ATENCIÓN: CIERRE CON DIFERENCIAS SIN GUARDAR",
+          "",
+          "Comprueba los comprobantes de transferencia, tarjeta y el punto de caja.",
+          "Si la diferencia no es correcta, elige Cancelar y revisa el conteo.",
           "",
         ];
 
@@ -13569,6 +13572,14 @@ Disponible: ${formatearMoneda(
         // AJUSTE FIJO: la novedad NO se confirma antes de cerrar.
         // El backend registra la diferencia y el cierre continúa normalmente.
         // El detalle se muestra una sola vez DESPUÉS de guardar el cierre.
+        const autorizarDescuadre = window.confirm(
+          `${lineas.join("\n")}\n¿Confirmas que verificaste los valores y deseas guardar el cierre CON ESTAS DIFERENCIAS?`
+        );
+        if (!autorizarDescuadre) {
+          // El servidor no guardó el cierre en el primer intento (HTTP 409).
+          // Conservamos el formulario intacto para revisar el conteo.
+          return;
+        }
         mensajeNovedadCierre = lineas.join("\n");
         ({ respuesta, data } = await enviarCierre(true));
 
