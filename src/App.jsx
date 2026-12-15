@@ -167,6 +167,28 @@ const normalizarInstitucionId = (valor) => {
   return Number.isInteger(numero) && numero > 0 ? numero : null;
 };
 
+// Solo para operaciones monetarias: mensajes legibles si Render devuelve HTML
+// en vez de JSON. Nunca supone éxito cuando la respuesta es ambigua.
+const leerRespuestaOperacionMonetaria = async (respuesta, nombreOperacion) => {
+  const tipo = String(respuesta.headers.get("content-type") || "").toLowerCase();
+  if (!tipo.includes("application/json") && !tipo.includes("+json")) {
+    throw new Error(
+      `${nombreOperacion}: el servidor respondió HTTP ${respuesta.status} sin JSON. ` +
+      "No repitas la operación hasta verificar en el historial si ya se registró."
+    );
+  }
+  let datos;
+  try {
+    datos = await respuesta.json();
+  } catch (_error) {
+    throw new Error(
+      `${nombreOperacion}: respuesta incompleta del servidor (HTTP ${respuesta.status}). ` +
+      "Comprueba el historial antes de volver a intentar."
+    );
+  }
+  return datos;
+};
+
 const formatearMoneda = (valor) => {
   return `$${Number(valor || 0).toFixed(2)}`;
 };
@@ -1380,6 +1402,7 @@ const [ventaProcesando, setVentaProcesando] = useState(false);
 const [mensajeVentaRapida, setMensajeVentaRapida] = useState("");
 const mensajeVentaRapidaTimerRef = useRef(null);
 const refrescoPostVentaTimerRef = useRef(null);
+const egresoEnvioEnCursoRef = useRef(false);
 const ventaRapidaCooldownHastaRef = useRef(0);
 
 useEffect(() => {
@@ -7904,7 +7927,10 @@ if (institucionIdLogin) {
         body: JSON.stringify(payloadRecargaProfesor),
       });
 
-      const data = await res.json();
+      const data = await leerRespuestaOperacionMonetaria(
+        res,
+        "Pago de cuenta del profesor"
+      );
 
       if (!res.ok) {
         throw new Error(
@@ -13001,6 +13027,8 @@ Disponible: ${formatearMoneda(
   };
 
   const guardarEgreso = async () => {
+    if (egresoEnvioEnCursoRef.current) return;
+    egresoEnvioEnCursoRef.current = true;
     try {
       const token = localStorage.getItem("token");
       const institucionId = obtenerInstitucionActivaId();
@@ -13054,7 +13082,10 @@ Disponible: ${formatearMoneda(
           tipo_egreso: "Efectivo",
         }),
       });
-      const data = await respuesta.json();
+      const data = await leerRespuestaOperacionMonetaria(
+        respuesta,
+        "Registro de egreso"
+      );
       if (!respuesta.ok) throw new Error(data.message || data.error || "No se pudo guardar el egreso");
 
       setEgresoForm({
@@ -13066,11 +13097,17 @@ Disponible: ${formatearMoneda(
       });
       setEditandoEgresoId(null);
       setMostrarCrearEgreso(false);
-      await cargarEgresos();
+      try {
+        await cargarEgresos();
+      } catch (errorRefresco) {
+        console.warn("Egreso confirmado; error actualizando listado:", errorRefresco);
+      }
       alert(editandoEgresoId ? "Egreso actualizado correctamente." : "Egreso guardado correctamente.");
     } catch (error) {
       console.error("Error guardando egreso:", error);
       alert(error.message || "No se pudo guardar el egreso.");
+    } finally {
+      egresoEnvioEnCursoRef.current = false;
     }
   };
 
