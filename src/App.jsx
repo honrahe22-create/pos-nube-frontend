@@ -3200,6 +3200,7 @@ const importarStockArchivo = (event) => {
             fila.descripcion || existente?.descripcion || "",
           precio: Number(fila.precio || 0),
           stock: Number(fila.stock || 0),
+          ...(existente ? { stock_base: Number(existente.stock || 0) } : {}),
           stock_minimo:
             Number(fila.stock_minimo || existente?.stock_minimo || 0),
           categoria:
@@ -10351,6 +10352,7 @@ if (institucionIdLogin) {
         descripcion: producto.descripcion,
         precio: Number(producto.precio || 0),
         stock: nuevoStock,
+        stock_base: stockActual,
         stock_minimo: Number(producto.stock_minimo || 0),
         categoria: producto.categoria || "",
         activo: producto.activo,
@@ -10374,29 +10376,8 @@ if (institucionIdLogin) {
 
       const nombreMovimiento = producto.nombre || "Producto";
 
-      await registrarMovimientoKardex({
-        productoId: producto.id,
-        tipo:
-          inventarioForm.tipo === "ENTRADA"
-            ? "INGRESO"
-            : inventarioForm.tipo === "SALIDA"
-            ? "EGRESO"
-            : "AJUSTE",
-        cantidad:
-          inventarioForm.tipo === "AJUSTE"
-            ? Math.abs(nuevoStock - stockActual)
-            : cantidad,
-        motivo:
-          inventarioForm.motivo?.trim() ||
-          (inventarioForm.tipo === "ENTRADA"
-            ? "Ingreso manual"
-            : inventarioForm.tipo === "SALIDA"
-            ? "Salida manual"
-            : "Ajuste de stock"),
-        stockAnterior: stockActual,
-        stockNuevo: nuevoStock,
-        ubicacion: "PRINCIPAL",
-      });
+      // El backend registra el movimiento de stock en su transacción;
+      // no duplicar la escritura del Kardex desde este formulario.
 
       setInventarioForm({
         producto_id: "",
