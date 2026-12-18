@@ -9224,6 +9224,8 @@ if (institucionIdLogin) {
         ubicacion: venta.ubicacion_visual || venta.ubicacion || "-",
         producto: item.producto_nombre || item.nombre || item.descripcion || "Producto",
         codigo: item.codigo || item.producto_codigo || item.producto_id || "-",
+        categoria: item.categoria || "-",
+        descripcion: item.descripcion || item.producto_nombre || item.nombre || "-",
         forma_pago: formatearFormaPagoProducto(venta.metodo_pago),
         cantidad: Number(item.cantidad || 0),
         total: Number(item.total ?? (Number(item.cantidad || 0) * Number(item.precio_unitario || item.precio || 0))),
@@ -9384,12 +9386,23 @@ if (institucionIdLogin) {
     window.URL.revokeObjectURL(url);
   };
 
+  // El buscador del resumen tambien filtra el detalle y sus exportaciones.
+  // Solo opera sobre datos ya consultados: sin llamadas ni cambios al backend.
+  const detalleProductosVendidosFiltrado = useMemo(() => {
+    const texto = String(productosFiltros.texto || "").trim().toLowerCase();
+    if (!texto) return detalleProductosVendidos;
+    return detalleProductosVendidos.filter((fila) =>
+      [fila.producto, fila.codigo, fila.categoria, fila.descripcion, fila.forma_pago]
+        .some((valor) => String(valor || "").toLowerCase().includes(texto))
+    );
+  }, [detalleProductosVendidos, productosFiltros.texto]);
+
   const exportarDetalleProductosVendidos = () => {
-    if (!detalleProductosVendidos.length) {
+    if (!detalleProductosVendidosFiltrado.length) {
       alert("No hay ventas detalladas para exportar. Primero presiona Consultar.");
       return;
     }
-    const datos = detalleProductosVendidos.map((fila) => ({
+    const datos = detalleProductosVendidosFiltrado.map((fila) => ({
       "Orden": fila.venta_id,
       "Fecha": formatearSoloFecha(fila.fecha),
       "Hora": fila.fecha ? new Date(fila.fecha).toLocaleTimeString("es-EC", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "-",
@@ -9409,7 +9422,7 @@ if (institucionIdLogin) {
   };
 
   const exportarDetalleProductosVendidosPdf = () => {
-    if (!detalleProductosVendidos.length) {
+    if (!detalleProductosVendidosFiltrado.length) {
       alert("No hay ventas detalladas para exportar. Primero presiona Consultar.");
       return;
     }
@@ -9419,7 +9432,7 @@ if (institucionIdLogin) {
     autoTable(documento, {
       startY: 22,
       head: [["Orden", "Fecha", "Hora", "Usuario vendedor", "Ubicación", "Producto", "Pago", "Cant.", "Total"]],
-      body: detalleProductosVendidos.map((fila) => [
+      body: detalleProductosVendidosFiltrado.map((fila) => [
         String(fila.venta_id),
         formatearSoloFecha(fila.fecha),
         fila.fecha ? new Date(fila.fecha).toLocaleTimeString("es-EC", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "-",
@@ -19413,9 +19426,9 @@ if (!usuario) {
             ))}
           </tr></thead>
           <tbody>
-            {detalleProductosVendidos.length === 0 ? (
+            {detalleProductosVendidosFiltrado.length === 0 ? (
               <tr><td colSpan={9} style={styles.td}>No hay ventas detalladas. Presiona Consultar.</td></tr>
-            ) : detalleProductosVendidos.slice(0, 300).map((fila) => (
+            ) : detalleProductosVendidosFiltrado.slice(0, 300).map((fila) => (
               <tr key={fila.id}>
                 <td style={styles.td}>{fila.venta_id}</td>
                 <td style={styles.td}>{formatearSoloFecha(fila.fecha)}</td>
@@ -19431,8 +19444,8 @@ if (!usuario) {
           </tbody>
         </table>
       </div>
-      {detalleProductosVendidos.length > 300 && (
-        <p style={{ color: "#64748b" }}>Se muestran las primeras 300 líneas para mantener la pantalla fluida. Las exportaciones incluyen las {detalleProductosVendidos.length} líneas.</p>
+      {detalleProductosVendidosFiltrado.length > 300 && (
+        <p style={{ color: "#64748b" }}>Se muestran las primeras 300 líneas para mantener la pantalla fluida. Las exportaciones incluyen las {detalleProductosVendidosFiltrado.length} líneas.</p>
       )}
     </div>
   </div>
