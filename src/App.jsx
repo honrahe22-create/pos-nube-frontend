@@ -1539,6 +1539,7 @@ const [productosFiltros, setProductosFiltros] = useState({
 });
 
 const [productosVendidos, setProductosVendidos] = useState([]);
+const [detalleProductosVendidos, setDetalleProductosVendidos] = useState([]);
 
   const [cierreCajaFiltros, setCierreCajaFiltros] = useState({
     fecha_inicio: "",
@@ -9212,6 +9213,25 @@ if (institucionIdLogin) {
 
     const vendidos =
       construirResumenProductosVendidos(ventasFiltradasReporte);
+    // Detalle informativo: reutiliza ventas ya cargadas en memoria.
+    // No realiza peticiones adicionales ni modifica el registro de cobros.
+    const detalle = ventasFiltradasReporte.flatMap((venta) =>
+      (Array.isArray(venta.items) ? venta.items : []).map((item, indice) => ({
+        id: `${venta.id || "venta"}-${indice}`,
+        venta_id: venta.id || "-",
+        fecha: venta.fecha_base,
+        operador: venta.operador_visual || "Operador no registrado",
+        ubicacion: venta.ubicacion_visual || venta.ubicacion || "-",
+        producto: item.producto_nombre || item.nombre || item.descripcion || "Producto",
+        codigo: item.codigo || item.producto_codigo || item.producto_id || "-",
+        forma_pago: formatearFormaPagoProducto(venta.metodo_pago),
+        cantidad: Number(item.cantidad || 0),
+        total: Number(item.total ?? (Number(item.cantidad || 0) * Number(item.precio_unitario || item.precio || 0))),
+      }))
+    );
+    setDetalleProductosVendidos(
+      productosFiltros.comprado === "NO" ? [] : detalle
+    );
 
     if (productosFiltros.comprado === "NO") {
       const idsVendidos = new Set(
@@ -9362,6 +9382,54 @@ if (institucionIdLogin) {
     enlace.click();
     document.body.removeChild(enlace);
     window.URL.revokeObjectURL(url);
+  };
+
+  const exportarDetalleProductosVendidos = () => {
+    if (!detalleProductosVendidos.length) {
+      alert("No hay ventas detalladas para exportar. Primero presiona Consultar.");
+      return;
+    }
+    const datos = detalleProductosVendidos.map((fila) => ({
+      "Orden": fila.venta_id,
+      "Fecha": formatearSoloFecha(fila.fecha),
+      "Hora": fila.fecha ? new Date(fila.fecha).toLocaleTimeString("es-EC", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "-",
+      "Usuario vendedor": fila.operador,
+      "Ubicación": fila.ubicacion,
+      "Producto": fila.producto,
+      "Código": fila.codigo,
+      "Forma de pago": fila.forma_pago,
+      "Cantidad": fila.cantidad,
+      "Total": fila.total,
+    }));
+    const hoja = XLSX.utils.json_to_sheet(datos);
+    hoja["!cols"] = [12, 15, 13, 28, 20, 30, 14, 20, 12, 15].map((wch) => ({ wch }));
+    const libro = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(libro, hoja, "Detalle de ventas");
+    XLSX.writeFile(libro, `detalle_productos_vendidos_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
+
+  const exportarDetalleProductosVendidosPdf = () => {
+    if (!detalleProductosVendidos.length) {
+      alert("No hay ventas detalladas para exportar. Primero presiona Consultar.");
+      return;
+    }
+    const documento = new jsPDF({ orientation: "landscape" });
+    documento.setFontSize(14);
+    documento.text("POS NUBE - DETALLE DE PRODUCTOS VENDIDOS", 14, 15);
+    autoTable(documento, {
+      startY: 22,
+      head: [["Orden", "Fecha", "Hora", "Usuario vendedor", "Ubicación", "Producto", "Pago", "Cant.", "Total"]],
+      body: detalleProductosVendidos.map((fila) => [
+        String(fila.venta_id),
+        formatearSoloFecha(fila.fecha),
+        fila.fecha ? new Date(fila.fecha).toLocaleTimeString("es-EC", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "-",
+        fila.operador, fila.ubicacion, fila.producto, fila.forma_pago,
+        String(fila.cantidad), Number(fila.total).toFixed(2),
+      ]),
+      styles: { fontSize: 8 },
+      margin: { left: 10, right: 10 },
+    });
+    documento.save(`detalle_productos_vendidos_${new Date().toISOString().slice(0, 10)}.pdf`);
   };
 
   const exportarProductosVendidos = () => {
@@ -19321,6 +19389,50 @@ if (!usuario) {
               <span>${Number(p.total || 0).toFixed(2)}</span>
             </div>
           ))
+      )}
+    </div>
+
+    <div style={{ marginTop: 28, borderTop: "1px solid #e2e8f0", paddingTop: 20 }}>
+      <h3 style={{ margin: "0 0 8px" }}>Detalle por venta: hora y usuario vendedor</h3>
+      <p style={{ marginTop: 0, color: "#64748b" }}>
+        Presiona Consultar para actualizar el detalle con los mismos filtros. El resumen superior permanece sin cambios.
+      </p>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
+        <button style={styles.exportButton} onClick={exportarDetalleProductosVendidos}>
+          Exportar detalle Excel
+        </button>
+        <button style={styles.exportButton} onClick={exportarDetalleProductosVendidosPdf}>
+          Exportar detalle PDF
+        </button>
+      </div>
+      <div style={{ overflowX: "auto" }}>
+        <table style={{ ...styles.table, minWidth: 1050 }}>
+          <thead><tr>
+            {["Orden", "Fecha", "Hora", "Usuario vendedor", "Ubicación", "Producto", "Forma de pago", "Cantidad", "Total"].map((titulo) => (
+              <th key={titulo} style={styles.th}>{titulo}</th>
+            ))}
+          </tr></thead>
+          <tbody>
+            {detalleProductosVendidos.length === 0 ? (
+              <tr><td colSpan={9} style={styles.td}>No hay ventas detalladas. Presiona Consultar.</td></tr>
+            ) : detalleProductosVendidos.slice(0, 300).map((fila) => (
+              <tr key={fila.id}>
+                <td style={styles.td}>{fila.venta_id}</td>
+                <td style={styles.td}>{formatearSoloFecha(fila.fecha)}</td>
+                <td style={styles.td}>{fila.fecha ? new Date(fila.fecha).toLocaleTimeString("es-EC", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "-"}</td>
+                <td style={styles.td}>{fila.operador}</td>
+                <td style={styles.td}>{fila.ubicacion}</td>
+                <td style={styles.td}>{fila.producto}</td>
+                <td style={styles.td}>{fila.forma_pago}</td>
+                <td style={styles.td}>{fila.cantidad}</td>
+                <td style={styles.td}>${Number(fila.total || 0).toFixed(2)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {detalleProductosVendidos.length > 300 && (
+        <p style={{ color: "#64748b" }}>Se muestran las primeras 300 líneas para mantener la pantalla fluida. Las exportaciones incluyen las {detalleProductosVendidos.length} líneas.</p>
       )}
     </div>
   </div>
