@@ -2709,6 +2709,20 @@ const formatearFechaReporteStock=(valor)=>{
   }).format(fecha);
 };
 
+// Hora del movimiento de stock en Ecuador (HH:mm:ss), sin modificar el registro.
+const formatearHoraReporteStock=(valor)=>{
+  if(!valor)return "-";
+  const fecha=new Date(valor);
+  if(Number.isNaN(fecha.getTime()))return "-";
+  return new Intl.DateTimeFormat("es-EC",{
+    timeZone:"America/Guayaquil",
+    hour:"2-digit",
+    minute:"2-digit",
+    second:"2-digit",
+    hour12:false,
+  }).format(fecha);
+};
+
 const exportarReporteStockExcel=()=>{
   if(!reporteStock.length){
     alert("No hay movimientos de stock para exportar.");
@@ -2717,6 +2731,7 @@ const exportarReporteStockExcel=()=>{
 
   const datos=reporteStock.map((mov)=>({
     "Fecha":formatearFechaReporteStock(mov.fecha),
+    "Hora":formatearHoraReporteStock(mov.fecha),
     "Usuario":mov.usuario_nombre||"Sistema",
     "Producto":mov.producto_nombre||"Producto",
     "Saldo de inicio":mov.stock_anterior==null?"":Number(mov.stock_anterior),
@@ -2727,6 +2742,7 @@ const exportarReporteStockExcel=()=>{
 
   const worksheet=XLSX.utils.json_to_sheet(datos);
   worksheet["!cols"]=[
+    {wch:12},
     {wch:12},
     {wch:30},
     {wch:32},
@@ -23784,6 +23800,7 @@ onClick={guardarEgreso}
               <thead>
                 <tr>
                   <th style={styles.th}>Fecha</th>
+                  <th style={styles.th}>Hora</th>
                   <th style={styles.th}>Usuario</th>
                   <th style={styles.th}>Producto</th>
                   <th style={styles.th}>Saldo de inicio</th>
@@ -23798,6 +23815,10 @@ onClick={guardarEgreso}
                   <tr key={mov.id}>
                     <td style={styles.td}>
                       {formatearFechaReporteStock(mov.fecha)}
+                    </td>
+
+                    <td style={styles.td}>
+                      {formatearHoraReporteStock(mov.fecha)}
                     </td>
 
                     <td style={styles.td}>
